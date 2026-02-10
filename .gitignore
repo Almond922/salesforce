@@ -1,0 +1,2 @@
+# Prevent committing environment secrets
+server/.env
