@@ -1,0 +1,29 @@
+Versioning Format
+Use Semantic Versioning:
+
+V<MAJOR>.<MINOR>.<PATCH>
+
+MAJOR → Breaking changes / incompatible updates
+MINOR → New features, backward compatible
+PATCH → Bug fixes, hotfixes, small improvements
+
+Timestamp Format
+Use a single, consistent timestamp format:
+
+hh:mm AM/PM DD/MM/YYYY
+
+Full DeployLog Entry Format:    V<MAJOR>.<MINOR>.<PATCH> – <hh:mm AM/PM DD/MM/YYYY>
+
+
+–––––––––––––––––––––– DEPLOY LOGS ––––––––––––––––––––––
+V2.00.000 – 10:20 PM 05/01/2026 (Umar Yaksambi)
+V2.00.001 – 10:56 PM 05/01/2026 (Umar Yaksambi)
+V2.00.002 – 10:32 PM 06/01/2026 (Umar Yaksambi)
+V2.00.003 – 08:02 PM 07/01/2026 (Umar Yaksambi)
+v2.00.004 - 10.49 PM 09/01/2026 (Yahashwini)
+v2.00.005 - 10.11 PM 20/01/2026 (Yahashwini)
+v2.00.006 - 10.06 PM 21/01/2026 (Yahashwini)
+v2.00.007 - 11.20 PM 21/01/2026 (Yahashwini)
+v2.00.008 - 10.45 PM 22/01/2026 (Umar Yaksambi)
+v2.00.009 - 11.15 PM 22/01/2026 (Umar Yaksambi)
+v2.00.010 - 09.34 PM 24/01/2026 (Yahashwini)

@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpikedAI Recall.ai Frontend</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 20px; background-color: #f4f7f6; color: #333; line-height: 1.6; }
+        .container { max-width: 1200px; margin: auto; background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1, h2, h3 { color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 10px; margin-top: 25px; }
+        .section { margin-bottom: 30px; padding: 20px; background-color: #ecf0f1; border-radius: 8px; }
+        .flex-group { display: flex; gap: 15px; margin-bottom: 15px; align-items: center; }
+        input[type="text"], button, select { padding: 10px 15px; border-radius: 5px; border: 1px solid #ccc; font-size: 1em; }
+        input[type="text"] { flex-grow: 1; }
+        button { background-color: #3498db; color: white; border: none; cursor: pointer; transition: background-color 0.3s ease; }
+        button:hover { background-color: #2980b9; }
+        button:disabled { background-color: #95a5a6; cursor: not-allowed; }
+        .log-area, .transcript-area, .questions-area, .sentiment-area { height: 300px; overflow-y: scroll; background: #ecf0f1; border: 1px solid #ddd; padding: 15px; border-radius: 8px; margin-top: 10px; font-size: 0.9em; white-space: pre-wrap; word-wrap: break-word; }
+        .transcript-item, .question-item { margin-bottom: 8px; padding: 8px; border-bottom: 1px dotted #ccc; }
+        .transcript-item strong, .question-item strong { color: #2c3e50; }
+        .alert-item { background-color: #fce4ec; border-left: 5px solid #e91e63; padding: 10px; margin-bottom: 10px; border-radius: 5px; }
+        .alert-item.positive { background-color: #e8f5e9; border-left: 5px solid #4caf50; }
+        .signal-item { background-color: #e3f2fd; border-left: 5px solid #2196f3; padding: 10px; margin-bottom: 10px; border-radius: 5px; }
+        .card-item { background-color: #fff; border: 1px solid #ddd; padding: 15px; margin-bottom: 10px; border-radius: 5px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .card-item h4 { margin-top: 0; color: #34495e; }
+        .health-score { font-size: 1.2em; font-weight: bold; }
+        .health-status.healthy { color: #28a745; }
+        .health-status.concerning { color: #ffc107; }
+        .health-status.critical { color: #dc3545; }
+        .medpic-category { border: 1px solid #b3e5fc; background-color: #e1f5fe; padding: 10px; margin-bottom: 10px; border-radius: 5px; }
+        .summary-box { background-color: #e0f2f7; border: 1px solid #a7d9ed; padding: 15px; border-radius: 8px; margin-top: 15px; }
+        .error-message { color: #dc3545; font-weight: bold; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SpikedAI Recall.ai Frontend Test</h1>
+
+        <div class="section">
+            <h2>Bot Control</h2>
+            <div class="flex-group">
+                <input type="text" id="meetingUrl" placeholder="Enter meeting URL (e.g., Google Meet, Zoom)" value="">
+                <button id="startButton">Start Bot</button>
+                <button id="stopButton" disabled>Stop Bot</button>
+            </div>
+            <p><strong>Current Bot ID:</strong> <span id="currentBotId">None</span></p>
+            <div class="log-area" id="logArea"></div>
+        </div>
+
+        <div class="section">
+            <h2>Live Transcripts</h2>
+            <button id="startTranscriptStream" disabled>Start Transcript Stream</button>
+            <button id="stopTranscriptStream" disabled>Stop Transcript Stream</button>
+            <div class="transcript-area" id="transcriptArea"></div>
+        </div>
+
+        <div class="section">
+            <h2>Live Questions</h2>
+            <button id="startQuestionStream" disabled>Start Question Stream</button>
+            <button id="stopQuestionStream" disabled>Stop Question Stream</button>
+            <div class="questions-area" id="questionsArea"></div>
+        </div>
+
+        <div class="section">
+            <h2>Sentiment Analysis</h2>
+            <div class="flex-group">
+                <button id="refreshSentiment" disabled>Refresh All Sentiment</button>
+                <select id="sentimentEndpointSelector">
+                    <option value="full">Full Analysis</option>
+                    <option value="alerts">Critical Alerts</option>
+                    <option value="buying-signals">Buying Signals</option>
+                    <option value="participants">Participant Cards</option>
+                    <option value="health">Conversation Health</option>
+                    <option value="engagement">Engagement Scores</option>
+                    <option value="medpic">MEDPIC Progress</option>
+                </select>
+            </div>
+            <div class="sentiment-area" id="sentimentArea">
+                <p>Sentiment data will appear here...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const BACKEND_URL = "http://localhost:8000"; // Adjust if your backend runs on a different port/host
+
+        let currentBotId = null;
+        let transcriptEventSource = null;
+        let questionEventSource = null;
+
+        const el = (id) => document.getElementById(id);
+
+        const meetingUrlInput = el('meetingUrl');
+        const startButton = el('startButton');
+        const stopButton = el('stopButton');
+        const currentBotIdSpan = el('currentBotId');
+        const logArea = el('logArea');
+        const transcriptArea = el('transcriptArea');
+        const questionsArea = el('questionsArea');
+        const startTranscriptStreamButton = el('startTranscriptStream');
+        const stopTranscriptStreamButton = el('stopTranscriptStream');
+        const startQuestionStreamButton = el('startQuestionStream');
+        const stopQuestionStreamButton = el('stopQuestionStream');
+        const refreshSentimentButton = el('refreshSentiment');
+        const sentimentEndpointSelector = el('sentimentEndpointSelector');
+        const sentimentArea = el('sentimentArea');
+
+        function log(message, type = 'info') {
+            const p = document.createElement('p');
+            p.innerHTML = `[${new Date().toLocaleTimeString()}] <strong>[${type.toUpperCase()}]</strong> ${message}`;
+            logArea.prepend(p);
+            // Limit log entries to prevent excessive memory use
+            while (logArea.children.length > 50) {
+                logArea.removeChild(logArea.lastChild);
+            }
+        }
+
+        function updateBotId(botId) {
+            currentBotId = botId;
+            currentBotIdSpan.textContent = botId || 'None';
+            const disableControls = !botId;
+            stopButton.disabled = disableControls;
+            startButton.disabled = !disableControls;
+            startTranscriptStreamButton.disabled = disableControls;
+            stopTranscriptStreamButton.disabled = disableControls;
+            startQuestionStreamButton.disabled = disableControls;
+            stopQuestionStreamButton.disabled = disableControls;
+            refreshSentimentButton.disabled = disableControls;
+        }
+
+        async function startBot() {
+            const meetingUrl = meetingUrlInput.value.trim();
+            if (!meetingUrl) {
+                log("Please enter a meeting URL.", "error");
+                return;
+            }
+            log(`Starting bot for: ${meetingUrl}...`);
+            try {
+                const formData = new FormData();
+                formData.append('meeting_url', meetingUrl);
+                const response = await fetch(`${BACKEND_URL}/start`, {
+                    method: 'POST',
+                    body: formData,
+                });
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                updateBotId(data.bot_id);
+                log(`Bot started successfully! Bot ID: ${data.bot_id}`, "success");
+            } catch (error) {
+                log(`Failed to start bot: ${error.message}`, "error");
+            }
+        }
+
+        async function stopBot() {
+            if (!currentBotId) {
+                log("No active bot to stop.", "warn");
+                return;
+            }
+            log(`Stopping bot ${currentBotId}...`);
+            try {
+                const response = await fetch(`${BACKEND_URL}/stop/${currentBotId}`, {
+                    method: 'POST',
+                });
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                log(`Bot ${currentBotId} stopped and session cleared.`, "success");
+                updateBotId(null);
+                stopAllStreams(); // Stop any active streams
+                transcriptArea.innerHTML = '';
+                questionsArea.innerHTML = '';
+                sentimentArea.innerHTML = '<p>Sentiment data will appear here...</p>';
+            } catch (error) {
+                log(`Failed to stop bot: ${error.message}`, "error");
+            }
+        }
+
+        function startStream(endpoint, areaElement, itemClass, displayFunc, eventSourceRef) {
+            if (!currentBotId) {
+                log("No active bot. Please start a bot first.", "warn");
+                return;
+            }
+            if (eventSourceRef[0]) {
+                log(`Stream for ${endpoint} is already active.`, "warn");
+                return;
+            }
+
+            log(`Starting ${endpoint} stream for bot ${currentBotId}...`);
+            const es = new EventSource(`${BACKEND_URL}/${endpoint}/${currentBotId}`);
+            eventSourceRef[0] = es;
+
+            es.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    const p = document.createElement('p');
+                    p.classList.add(itemClass);
+                    p.innerHTML = displayFunc(data);
+                    areaElement.appendChild(p);
+                    areaElement.scrollTop = areaElement.scrollHeight; // Auto-scroll to bottom
+                } catch (e) {
+                    log(`Error parsing SSE data for ${endpoint}: ${e.message}`, "error");
+                }
+            };
+
+            es.onerror = (error) => {
+                log(`SSE Error for ${endpoint} stream: ${error}`, "error");
+                es.close();
+                eventSourceRef[0] = null;
+            };
+
+            es.onopen = () => {
+                log(`${endpoint} stream opened.`, "info");
+            };
+        }
+
+        function stopStream(endpoint, eventSourceRef) {
+            if (eventSourceRef[0]) {
+                eventSourceRef[0].close();
+                eventSourceRef[0] = null;
+                log(`Stopped ${endpoint} stream.`, "info");
+            } else {
+                log(`No active ${endpoint} stream to stop.`, "warn");
+            }
+        }
+
+        function stopAllStreams() {
+            stopStream('transcripts', [transcriptEventSource]);
+            stopStream('questions', [questionEventSource]);
+        }
+
+        async function fetchSentimentAnalysis() {
+            if (!currentBotId) {
+                log("No active bot. Please start a bot first.", "warn");
+                return;
+            }
+
+            const endpoint = sentimentEndpointSelector.value;
+            sentimentArea.innerHTML = '<p>Loading sentiment data...</p>';
+            log(`Fetching ${endpoint} sentiment for bot ${currentBotId}...`);
+
+            try {
+                const response = await fetch(`${BACKEND_URL}/sentiment/${endpoint}/${currentBotId}`);
+                if (response.status === 204) {
+                    sentimentArea.innerHTML = '<p class="error-message">No transcript data to analyze yet.</p>';
+                    log("No transcript data for sentiment analysis (204 No Content).", "warn");
+                    return;
+                }
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                renderSentimentData(endpoint, data);
+                log(`Successfully fetched ${endpoint} sentiment.`, "success");
+            } catch (error) {
+                sentimentArea.innerHTML = `<p class="error-message">Error fetching sentiment: ${error.message}</p>`;
+                log(`Failed to fetch sentiment: ${error.message}`, "error");
+            }
+        }
+
+        function renderSentimentData(endpoint, data) {
+            sentimentArea.innerHTML = ''; // Clear previous content
+            let html = `<h3>${endpoint.replace('-', ' ').toUpperCase()} Analysis</h3>`;
+
+            if (endpoint === 'full') {
+                html += `
+                    <p>Last Updated: ${new Date(data.last_updated).toLocaleString()}</p>
+                    <div class="summary-box">
+                        <h4>Conversation Health:</h4>
+                        <p class="health-score">Score: ${data.conversation_health.overall_score.toFixed(2)}</p>
+                        <p class="health-status ${data.conversation_health.health_status}">${data.conversation_health.health_status.toUpperCase()}</p>
+                        <p>Recommendation: ${data.conversation_health.recommendation}</p>
+                    </div>
+                `;
+                // Render sub-sections using their respective render functions
+                html += `<h4>Critical Alerts:</h4> ${renderCriticalAlerts(data.critical_alerts)}`;
+                html += `<h4>Buying Signals:</h4> ${renderBuyingSignals(data.buying_signals)}`;
+                html += `<h4>Participant Cards:</h4> ${renderParticipantCards(data.participant_cards)}`;
+                html += `<h4>Engagement Scores:</h4> ${renderEngagementScores(data.engagement_scores)}`;
+                html += `<h4>MEDPIC Progress:</h4> ${renderMedpicProgress(data.medpic_progress)}`;
+
+            } else if (endpoint === 'alerts') {
+                html += renderCriticalAlerts(data);
+            } else if (endpoint === 'buying-signals') {
+                html += renderBuyingSignals(data);
+            } else if (endpoint === 'participants') {
+                html += renderParticipantCards(data);
+            } else if (endpoint === 'health') {
+                html += `
+                    <div class="summary-box">
+                        <p>Overall Score: <span class="health-score">${data.overall_score.toFixed(2)}</span></p>
+                        <p>Status: <span class="health-status ${data.health_status}">${data.health_status.toUpperCase()}</span></p>
+                        <p>Recommendation: ${data.recommendation}</p>
+                        <p>Trend: ${data.trend}</p>
+                        <p>Risk Factors: ${data.risk_factors.join(', ') || 'None'}</p>
+                        <p>Positive Indicators: ${data.positive_indicators.join(', ') || 'None'}</p>
+                    </div>
+                `;
+            } else if (endpoint === 'engagement') {
+                html += renderEngagementScores(data);
+            } else if (endpoint === 'medpic') {
+                html += renderMedpicProgress(data);
+            } else {
+                html += `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+            }
+            sentimentArea.innerHTML = html;
+        }
+
+        function renderCriticalAlerts(alerts) {
+            if (alerts.length === 0) return '<p>No critical alerts detected.</p>';
+            return alerts.map(alert => `
+                <div class="alert-item ${alert.alert_type}">
+                    <strong>${alert.severity.toUpperCase()} Alert (${alert.alert_type.toUpperCase()}):</strong> ${alert.phrase} <br>
+                    Speaker: ${alert.speaker} | Time: ${new Date(alert.timestamp).toLocaleTimeString()} <br>
+                    Context: "${alert.context}" <br>
+                    Suggestion: ${alert.suggestion || 'N/A'}
+                </div>
+            `).join('');
+        }
+
+        function renderBuyingSignals(signalsData) {
+            if (signalsData.signal_count === 0) return '<p>No buying signals detected.</p>';
+            let html = `
+                <div class="summary-box">
+                    <p>Total Buying Signal Score: <strong>${signalsData.total_score}</strong></p>
+                    <p>Total Signals Detected: <strong>${signalsData.signal_count}</strong></p>
+                    <p>Trend: ${signalsData.trend}</p>
+                    <h4>Signals By Type:</h4>
+                    <ul>
+                        ${Object.entries(signalsData.signals_by_type).map(([type, score]) => `<li>${type}: ${score} points</li>`).join('')}
+                    </ul>
+                    <h4>Recent Signals:</h4>
+            `;
+            html += signalsData.recent_signals.map(signal => `
+                <div class="signal-item">
+                    <strong>${signal.signal_type.toUpperCase()}:</strong> "${signal.phrase}" <br>
+                    Speaker: ${signal.speaker} | Time: ${new Date(signal.timestamp).toLocaleTimeString()} | Points: ${signal.points}
+                </div>
+            `).join('');
+            html += `</div>`;
+            return html;
+        }
+
+        function renderParticipantCards(cards) {
+            if (cards.length === 0) return '<p>No participant cards available.</p>';
+            return cards.map(card => `
+                <div class="card-item">
+                    <h4>${card.speaker}</h4>
+                    <p>Role: ${card.role} | Status: <span style="color: ${card.status_color};">${card.status}</span></p>
+                    <p>Speaking: ${card.speaking_percentage.toFixed(2)}% | Words: ${card.total_words}</p>
+                    <p>Buying Signals: ${card.buying_signals_count} | Concerns: ${card.concerns_count} (${card.concerns_list.join(', ') || 'None'})</p>
+                    <p>Action Needed: ${card.action_needed}</p>
+                </div>
+            `).join('');
+        }
+
+        function renderEngagementScores(scores) {
+            if (scores.length === 0) return '<p>No engagement scores available.</p>';
+            let html = `<ul>`;
+            html += scores.map(score => `
+                <li><strong>${score.speaker}:</strong> ${score.speaking_percentage.toFixed(2)}% speaking time (${score.speaking_time_seconds.toFixed(1)}s), ${score.total_words} words, ${score.segment_count} segments</li>
+            `).join('');
+            html += `</ul>`;
+            return html;
+        }
+
+        function renderMedpicCategory(category, name) {
+            if (!category) return `<p>No data for ${name} category.</p>`;
+            return `
+                <div class="medpic-category">
+                    <h4>${name.replace(/([A-Z])/g, ' $1').toUpperCase()}</h4>
+                    <p>Discussed: ${category.discussed ? 'Yes' : 'No'}</p>
+                    <p>Percentage of Meeting: ${category.percentage_of_meeting.toFixed(2)}%</p>
+                    <p>Total Discussion Time: ${category.total_discussion_seconds.toFixed(1)}s</p>
+                    <p>Q&A Count: ${category.total_qna_count}</p>
+                    ${category.qna_list.map(qna => `
+                        <div>
+                            <strong>Q:</strong> ${qna.question} <br>
+                            <strong>A:</strong> ${qna.answer} <br>
+                            <em>(${qna.speakers.join(', ')}) @ ${new Date(qna.timestamp).toLocaleTimeString()} for ${qna.duration_seconds.toFixed(1)}s</em>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function renderMedpicProgress(progress) {
+            if (!progress) return '<p>No MEDPIC progress data available.</p>';
+            let html = `
+                <div class="summary-box">
+                    <p>Total Meeting Duration: ${progress.total_meeting_duration.toFixed(1)}s</p>
+                    <p>Most Discussed Category: ${progress.most_discussed_category || 'N/A'}</p>
+                    <p>Least Discussed Category: ${progress.least_discussed_category || 'N/A'}</p>
+                </div>
+                ${renderMedpicCategory(progress.metrics, 'Metrics')}
+                ${renderMedpicCategory(progress.economic_buyer, 'Economic Buyer')}
+                ${renderMedpicCategory(progress.decision_criteria, 'Decision Criteria')}
+                ${renderMedpicCategory(progress.decision_process, 'Decision Process')}
+                ${renderMedpicCategory(progress.identify_pain, 'Identify Pain')}
+                ${renderMedpicCategory(progress.champion, 'Champion')}
+            `;
+            return html;
+        }
+
+
+        // --- Event Listeners ---
+        startButton.addEventListener('click', startBot);
+        stopButton.addEventListener('click', stopBot);
+
+        startTranscriptStreamButton.addEventListener('click', () => {
+            startStream('transcripts', transcriptArea, 'transcript-item', (data) => `<strong>${data.speaker}:</strong> ${data.text}`, [transcriptEventSource]);
+        });
+        stopTranscriptStreamButton.addEventListener('click', () => {
+            stopStream('transcripts', [transcriptEventSource]);
+        });
+
+        startQuestionStreamButton.addEventListener('click', () => {
+            startStream('questions', questionsArea, 'question-item', (data) => `<strong>${data.speaker} asked:</strong> ${data.question}`, [questionEventSource]);
+        });
+        stopQuestionStreamButton.addEventListener('click', () => {
+            stopStream('questions', [questionEventSource]);
+        });
+
+        refreshSentimentButton.addEventListener('click', fetchSentimentAnalysis);
+
+        // Initial state
+        updateBotId(null);
+    </script>
+</body>
+</html>

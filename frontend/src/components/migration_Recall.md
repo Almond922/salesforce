@@ -1,0 +1,402 @@
+  ## Backend Architecture
+  has been hosted on google cloud and ngrok <br>
+  ngrok base url: https://269ec3d79502.ngrok-free.app <br>
+  (use google cloud base url instead) <br>
+  google cloud base url: https://recall-backend-822359826336.us-central1.run.app/
+  <br>
+  for swagger ui: https://recall-backend-822359826336.us-central1.run.app/docs
+
+  ### Core Endpoints
+  test1
+  test2test29
+  test3
+  test4
+  test5
+  test6te
+  st8
+  test7
+  test9
+  test10test
+  11test12
+  test12
+  test13
+  test14
+  test15
+  test16test26test27test34
+  test17test2343
+  test18testtest38
+  test20test21
+  test22TEST
+  23  
+  test24TEST25
+  test25
+  test26test40
+  test37test
+  76
+  test77test88
+
+  #### 1. Start Meeting Recording
+  **POST** `/start`
+  - **Purpose**: Initiates recording of a meeting URL via Recall.ai
+  - **Content-Type**: `application/x-www-form-urlencoded`
+  - **Parameters**:
+    ```
+    meeting_url: string (required)
+    ```
+  - **Example Request**:
+    ```javascript
+    const formData = new FormData();
+    formData.append('meeting_url', 'https://meet.google.com/abc-def-ghi');
+    
+    fetch('/start', {
+      method: 'POST',
+      body: formData
+    });
+    ```
+  - **Response**: `{"status": "started"}`
+
+  #### 2. Real-time Transcripts Stream
+  **GET** `/transcripts`
+  - **Purpose**: Server-Sent Events (SSE) stream of live meeting transcripts
+  - **Response Format**: 
+    ```javascript
+    {
+      "speaker": "John Doe",
+      "text": "I'm interested in AWS Lambda pricing"
+    }
+    ```
+  - **Usage**:
+    ```javascript
+    const transcriptSource = new EventSource('/transcripts');
+    transcriptSource.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      console.log(`${data.speaker}: ${data.text}`);
+    };
+    ```
+
+  #### 3. Real-time Questions Stream
+  **GET** `/questions`
+  - **Purpose**: SSE stream of AI-detected AWS-related questions
+  - **Response Format**:
+    ```javascript
+    {
+      "speaker": "John Doe", 
+      "question": "What is the pricing for AWS Lambda?<br>Explanation: Client is explicitly asking about Lambda pricing"
+    }
+    ```
+  - **Usage**:
+    ```javascript
+    const questionSource = new EventSource('/questions');
+    questionSource.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      // Handle detected question
+    };
+    ```
+
+  #### 4. Webhook Endpoint (Internal)
+  **POST** `/webhook/recall/transcript`
+  - **Purpose**: Receives transcript data from Recall.ai (not for frontend use)
+  - **Note**: This endpoint processes incoming transcripts and triggers question detection.......
+
+
+
+  ## html code that I was using
+
+  ```
+  html
+  <html>
+  <head>
+    <meta charset="utf-8"/>
+    <title>Transcripts & Questions</title>
+    <style>
+      body { font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; margin:0; }
+      #frm { padding:10px; background:#f0f0f0; }
+      #container { flex:1; display:flex; overflow:hidden; }
+      .column { flex:1; overflow-y:auto; padding:10px; border-right:1px solid #ddd;}
+      .column:last-child { border-right:none; }
+      .message { margin-bottom:8px;}
+      .speaker{font-weight:bold;margin-right:5px;}
+      .question{background:#fffae6;padding:5px;border-radius:4px;}
+    </style>
+  </head>
+  <body>
+    <form id="frm">
+      Meeting URL: <input type="text" name="meeting_url" size="40" placeholder="https://meet.google.com/..." />
+      <button type="submit">Start</button>
+    </form>
+    <div id="container">
+      <div id="transcripts" class="column"><h3>Transcript</h3></div>
+      <div id="questions" class="column"><h3>Detected Questions</h3></div>
+    </div>
+    <script>
+      const frm = document.getElementById('frm');
+      const transcriptsDiv = document.getElementById('transcripts');
+      const questionsDiv = document.getElementById('questions');
+      function scroll(el){ el.scrollTop = el.scrollHeight; }
+
+      frm.onsubmit = async e => {
+        e.preventDefault();
+        const data = new FormData(frm);
+        await fetch('/start', { method: 'POST', body: data });
+        const ts = new EventSource('/transcripts');
+        ts.onmessage = e => {
+          const {speaker,text} = JSON.parse(e.data);
+          const div = document.createElement('div');
+          div.className = 'message';
+          div.innerHTML = `<span class="speaker">${speaker}:</span> ${text}`;
+          transcriptsDiv.appendChild(div);
+          scroll(transcriptsDiv);
+        };
+        const qs = new EventSource('/questions');
+        qs.onmessage = e => {
+          const {speaker,question} = JSON.parse(e.data);
+          const div = document.createElement('div');
+          div.className = 'message question';
+          div.innerHTML = `<span class="speaker">${speaker}:</span> ${question}`;
+          questionsDiv.appendChild(div);
+          scroll(questionsDiv);
+        };
+      };
+    </script>
+  </body>
+  </html>
+  ```
+  <br><br><br>
+  # React integration example for reference(generated by claude)
+
+  ### Complete React Component
+  ```jsx
+  import React, { useState, useEffect, useRef } from 'react';
+
+  const MeetingRecorder = () => {
+    const [meetingUrl, setMeetingUrl] = useState('');
+    const [transcripts, setTranscripts] = useState([]);
+    const [questions, setQuestions] = useState([]);
+    const [isRecording, setIsRecording] = useState(false);
+    const [error, setError] = useState('');
+    
+    const transcriptSourceRef = useRef(null);
+    const questionSourceRef = useRef(null);
+
+    const startRecording = async (e) => {
+      e.preventDefault();
+      setError('');
+      
+      try {
+        const formData = new FormData();
+        formData.append('meeting_url', meetingUrl);
+        
+        const response = await fetch('/start', {
+          method: 'POST',
+          body: formData
+        });
+        
+        if (!response.ok) {
+          throw new Error('Failed to start recording');
+        }
+        
+        setIsRecording(true);
+        
+        // Start listening to transcript stream
+        transcriptSourceRef.current = new EventSource('/transcripts');
+        transcriptSourceRef.current.onmessage = (event) => {
+          const data = JSON.parse(event.data);
+          setTranscripts(prev => [...prev, data]);
+        };
+        
+        transcriptSourceRef.current.onerror = (error) => {
+          console.error('Transcript stream error:', error);
+          setError('Connection to transcript stream failed');
+        };
+        
+        // Start listening to questions stream
+        questionSourceRef.current = new EventSource('/questions');
+        questionSourceRef.current.onmessage = (event) => {
+          const data = JSON.parse(event.data);
+          setQuestions(prev => [...prev, data]);
+        };
+        
+        questionSourceRef.current.onerror = (error) => {
+          console.error('Question stream error:', error);
+          setError('Connection to questions stream failed');
+        };
+        
+      } catch (err) {
+        setError(err.message);
+      }
+    };
+
+    const stopRecording = () => {
+      if (transcriptSourceRef.current) {
+        transcriptSourceRef.current.close();
+      }
+      if (questionSourceRef.current) {
+        questionSourceRef.current.close();
+      }
+      setIsRecording(false);
+    };
+
+    useEffect(() => {
+      // Cleanup on component unmount
+      return () => {
+        if (transcriptSourceRef.current) {
+          transcriptSourceRef.current.close();
+        }
+        if (questionSourceRef.current) {
+          questionSourceRef.current.close();
+        }
+      };
+    }, []);
+
+    return (
+      <div className="meeting-recorder">
+        <div className="controls">
+          <form onSubmit={startRecording}>
+            <input
+              type="text"
+              value={meetingUrl}
+              onChange={(e) => setMeetingUrl(e.target.value)}
+              placeholder="https://meet.google.com/..."
+              disabled={isRecording}
+              required
+            />
+            <button type="submit" disabled={isRecording || !meetingUrl}>
+              {isRecording ? 'Recording...' : 'Start Recording'}
+            </button>
+            {isRecording && (
+              <button type="button" onClick={stopRecording}>
+                Stop Recording
+              </button>
+            )}
+          </form>
+          
+          {error && <div className="error">{error}</div>}
+        </div>
+
+        <div className="content">
+          <div className="transcripts-panel">
+            <h3>Live Transcript</h3>
+            <div className="messages">
+              {transcripts.map((item, index) => (
+                <div key={index} className="message">
+                  <strong>{item.speaker}:</strong> {item.text}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="questions-panel">
+            <h3>Detected Questions</h3>
+            <div className="messages">
+              {questions.map((item, index) => (
+                <div key={index} className="question">
+                  <strong>{item.speaker}:</strong>
+                  <div dangerouslySetInnerHTML={{ __html: item.question }} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  export default MeetingRecorder;
+  ```
+
+  ### CSS Styling Example
+  ```css
+  .meeting-recorder {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  .controls {
+    padding: 20px;
+    background: #f8f9fa;
+    border-bottom: 1px solid #dee2e6;
+  }
+
+  .controls form {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .controls input {
+    flex: 1;
+    padding: 8px 12px;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    font-size: 14px;
+  }
+
+  .controls button {
+    padding: 8px 16px;
+    background: #007bff;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+
+  .controls button:disabled {
+    background: #6c757d;
+    cursor: not-allowed;
+  }
+
+  .controls button:hover:not(:disabled) {
+    background: #0056b3;
+  }
+
+  .error {
+    color: #dc3545;
+    margin-top: 10px;
+    padding: 8px;
+    background: #f8d7da;
+    border: 1px solid #f5c6cb;
+    border-radius: 4px;
+  }
+
+  .content {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .transcripts-panel,
+  .questions-panel {
+    flex: 1;
+    padding: 20px;
+    overflow-y: auto;
+    border-right: 1px solid #dee2e6;
+  }
+
+  .questions-panel {
+    border-right: none;
+  }
+
+  .messages {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .message {
+    padding: 8px;
+    background: #f8f9fa;
+    border-radius: 4px;
+  }
+
+  .question {
+    padding: 12px;
+    background: #fff3cd;
+    border: 1px solid #ffeaa7;
+    border-radius: 4px;
+  }
+  ```
+  comit3
+    

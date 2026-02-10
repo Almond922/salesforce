@@ -1,0 +1,37 @@
+# Python cache and build
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+env.yaml
+# Virtual environments
+env/
+venv/
+
+# Local environment variables
+.env
+
+# Editor and IDE files
+.vscode/
+.claude/
+.idea/
+
+# Test and coverage
+.coverage
+.pytest_cache/
+
+# Jupyter Notebooks
+.ipynb_checkpoints/
+
+# System files
+.DS_Store
+
+# custom
+app.yaml
+cloudbuild.yaml
+deploy.ps1
+Dockerfile
+.dockerignore
+exp.py
+src2/
