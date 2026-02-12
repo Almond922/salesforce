@@ -29,7 +29,7 @@ interface Task {
 
 const BASE_URL =
   import.meta.env.VITE_API_URL ||
-  "http://localhost:4000";
+  "https://recall-backend-production-409019309412.us-central1.run.app";
 
 export default function SalesforceDashboard() {
   const navigate = useNavigate();
